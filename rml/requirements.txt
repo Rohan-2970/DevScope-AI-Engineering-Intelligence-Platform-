@@ -1,0 +1,22 @@
+# Core ML / training
+torch>=2.2
+transformers>=4.44
+peft>=0.12
+trl>=0.10
+datasets>=2.20
+accelerate>=0.33
+bitsandbytes>=0.43 ; platform_system != "Darwin"
+sentencepiece>=0.2
+
+# Data generation
+anthropic>=0.34
+tqdm>=4.66
+
+# Backend
+fastapi>=0.111
+uvicorn[standard]>=0.30
+sse-starlette>=2.1
+pydantic>=2.7
+
+# Utilities
+python-dotenv>=1.0

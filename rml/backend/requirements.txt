@@ -1,0 +1,10 @@
+# Backend-only requirements (subset of the root requirements.txt)
+torch>=2.2
+transformers>=4.44
+peft>=0.12
+accelerate>=0.33
+bitsandbytes>=0.43 ; platform_system == "Linux"
+sentencepiece>=0.2
+fastapi>=0.111
+uvicorn[standard]>=0.30
+pydantic>=2.7

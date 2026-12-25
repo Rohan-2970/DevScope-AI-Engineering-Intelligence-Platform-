@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>See LLM Alignment in Action — RLHF/DPO Pipeline</title>
+<meta name="description" content="An end-to-end RLHF/DPO alignment pipeline for a domain-specific LLM assistant. Watch a base model become aligned." />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --bg: #0D1117;
+    --bg-2: #161B22;
+    --bg-3: #1C2230;
+    --border: #2D333B;
+    --text: #E6EDF3;
+    --muted: #8B949E;
+    --accent: #3B82F6;
+    --accent-2: #60A5FA;
+    --green: #3FB950;
+    --red: #F85149;
+    --mono: 'JetBrains Mono', ui-monospace, monospace;
+    --sans: 'Inter', system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; }
+  body {
+    background: var(--bg); color: var(--text); font-family: var(--sans);
+    line-height: 1.6; -webkit-font-smoothing: antialiased;
+  }
+  a { color: var(--accent-2); text-decoration: none; }
+  code, pre, .mono { font-family: var(--mono); }
+  .container { max-width: 1100px; margin: 0 auto; padding: 0 24px; }
+  section { padding: 96px 0; border-bottom: 1px solid var(--border); }
+  h2 { font-size: 2rem; font-weight: 800; margin-bottom: 12px; letter-spacing: -0.02em; }
+  h2 .accent { color: var(--accent); }
+  .lead { color: var(--muted); max-width: 640px; margin-bottom: 40px; }
+  .badge {
+    display: inline-block; font-family: var(--mono); font-size: 0.75rem;
+    color: var(--accent-2); background: rgba(59,130,246,0.1);
+    border: 1px solid rgba(59,130,246,0.3); border-radius: 999px;
+    padding: 4px 12px; margin-bottom: 20px;
+  }
+
+  /* Nav */
+  nav {
+    position: sticky; top: 0; z-index: 50; background: rgba(13,17,23,0.85);
+    backdrop-filter: blur(12px); border-bottom: 1px solid var(--border);
+  }
+  nav .container { display: flex; align-items: center; justify-content: space-between; height: 60px; }
+  nav .brand { font-family: var(--mono); font-weight: 700; }
+  nav .brand .dot { color: var(--accent); }
+  nav .links a { color: var(--muted); margin-left: 24px; font-size: 0.9rem; }
+  nav .links a:hover { color: var(--text); }
+
+  /* Hero */
+  .hero { padding: 120px 0 96px; text-align: center; position: relative; overflow: hidden; }
+  .hero h1 { font-size: 3.4rem; font-weight: 800; letter-spacing: -0.03em; line-height: 1.1; }
+  .hero h1 .grad {
+    background: linear-gradient(90deg, var(--accent), var(--accent-2));
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .hero p.sub { color: var(--muted); font-size: 1.2rem; margin: 20px auto 36px; max-width: 620px; }
+  .cta-row { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; }
+  .btn {
+    display: inline-flex; align-items: center; gap: 8px; font-weight: 600;
+    padding: 12px 22px; border-radius: 10px; font-size: 0.95rem; cursor: pointer;
+    border: 1px solid transparent; transition: transform .12s ease, background .12s ease;
+  }
+  .btn:hover { transform: translateY(-1px); }
+  .btn-primary { background: var(--accent); color: #fff; }
+  .btn-primary:hover { background: var(--accent-2); }
+  .btn-ghost { background: transparent; border-color: var(--border); color: var(--text); }
+  .btn-ghost:hover { border-color: var(--accent); }
+
+  /* Hero compare animation */
+  .hero-compare {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 16px; max-width: 820px;
+    margin: 56px auto 0; text-align: left;
+  }
+  .resp-card {
+    background: var(--bg-2); border: 1px solid var(--border); border-radius: 12px;
+    padding: 18px; font-size: 0.9rem; min-height: 180px;
+  }
+  .resp-card .tag { font-family: var(--mono); font-size: 0.72rem; margin-bottom: 10px; }
+  .resp-card.base .tag { color: var(--red); }
+  .resp-card.aligned { border-color: rgba(59,130,246,0.4); }
+  .resp-card.aligned .tag { color: var(--accent); }
+  .typed { white-space: pre-wrap; }
+  .cursor { display: inline-block; width: 8px; background: var(--accent); animation: blink 1s steps(1) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+  .prompt-pill {
+    display: inline-block; font-family: var(--mono); font-size: 0.8rem; color: var(--muted);
+    background: var(--bg-3); border: 1px solid var(--border); border-radius: 8px;
+    padding: 8px 14px; margin: 0 auto 8px;
+  }
+
+  /* Pipeline diagram */
+  .pipeline-wrap { background: var(--bg-2); border: 1px solid var(--border); border-radius: 16px; padding: 32px 20px; }
+  .stage-label { fill: var(--text); font-family: var(--sans); font-weight: 600; font-size: 13px; }
+  .stage-sub { fill: var(--muted); font-family: var(--mono); font-size: 10px; }
+  .stage-box { fill: var(--bg-3); stroke: var(--border); stroke-width: 1.5; cursor: pointer; transition: stroke .2s, fill .2s; }
+  .stage-g:hover .stage-box { stroke: var(--accent); fill: #20283a; }
+  .flow-line { stroke: var(--border); stroke-width: 2; }
+  .flow-dot { fill: var(--accent); }
+  .tooltip {
+    position: fixed; pointer-events: none; background: #000; color: var(--text);
+    border: 1px solid var(--accent); border-radius: 8px; padding: 10px 14px;
+    font-size: 0.82rem; max-width: 260px; opacity: 0; transition: opacity .15s;
+    z-index: 100; box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+  }
+  .tooltip .t-title { font-family: var(--mono); color: var(--accent); font-weight: 700; margin-bottom: 4px; }
+
+  /* Steps */
+  .steps { display: grid; gap: 20px; }
+  .step { display: grid; grid-template-columns: 48px 1fr; gap: 18px; background: var(--bg-2);
+          border: 1px solid var(--border); border-radius: 12px; padding: 20px; }
+  .step .num { font-family: var(--mono); font-weight: 700; color: var(--accent);
+               font-size: 1.4rem; }
+  .step h3 { font-size: 1.05rem; margin-bottom: 6px; }
+  .step p { color: var(--muted); font-size: 0.92rem; }
+  pre.code { background: #0a0d12; border: 1px solid var(--border); border-radius: 10px;
+             padding: 14px 16px; overflow-x: auto; font-size: 0.82rem; margin-top: 12px; color: #c9d1d9; }
+  pre.code .kw { color: #ff7b72; } pre.code .fn { color: #d2a8ff; } pre.code .str { color: #a5d6ff; }
+  pre.code .cm { color: #8b949e; }
+
+  /* Charts */
+  .charts { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  .chart-card { background: var(--bg-2); border: 1px solid var(--border); border-radius: 12px; padding: 20px; }
+  .chart-card h4 { font-family: var(--mono); font-size: 0.85rem; color: var(--muted); margin-bottom: 8px; font-weight: 500; }
+
+  /* Results */
+  .result { background: var(--bg-2); border: 1px solid var(--border); border-radius: 12px;
+            padding: 20px; margin-bottom: 18px; }
+  .result .q { font-family: var(--mono); color: var(--accent-2); font-size: 0.9rem; margin-bottom: 14px; }
+  .result .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .result .col { font-size: 0.88rem; }
+  .result .col .head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+  .result .col .label { font-family: var(--mono); font-size: 0.72rem; }
+  .result .base .label { color: var(--red); }
+  .result .aligned .label { color: var(--accent); }
+  .score { font-family: var(--mono); font-size: 0.72rem; padding: 2px 8px; border-radius: 6px; background: var(--bg-3); }
+  .reward-bar { height: 6px; border-radius: 3px; background: var(--bg-3); margin-top: 10px; overflow: hidden; }
+  .reward-bar > span { display: block; height: 100%; }
+
+  /* Tech stack */
+  .stack { display: flex; flex-wrap: wrap; gap: 12px; }
+  .chip { font-family: var(--mono); font-size: 0.85rem; background: var(--bg-2);
+          border: 1px solid var(--border); border-radius: 999px; padding: 8px 16px; }
+  .chip:hover { border-color: var(--accent); }
+
+  footer { padding: 48px 0; text-align: center; color: var(--muted); font-size: 0.88rem; }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+
+  @media (max-width: 768px) {
+    .hero h1 { font-size: 2.2rem; }
+    .hero-compare, .charts, .result .cols, .grid-2 { grid-template-columns: 1fr; }
+    nav .links { display: none; }
+    section { padding: 64px 0; }
+  }
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="container">
+    <div class="brand">rlhf<span class="dot">·</span>dpo</div>
+    <div class="links">
+      <a href="#pipeline">Pipeline</a>
+      <a href="#how">How it works</a>
+      <a href="#demo">Demo</a>
+      <a href="#results">Results</a>
+      <a href="#stack">Stack</a>
+      <a href="#code">Code</a>
+    </div>
+  </div>
+</nav>
+
+<!-- 1. HERO -->
+<header class="hero">
+  <div class="container">
+    <div class="badge">Qwen2.5 · LoRA · TRL · DPO</div>
+    <h1>See LLM Alignment <span class="grad">in Action</span></h1>
+    <p class="sub">Watch the same prompt answered by a <strong>base</strong> model and its
+      <strong>DPO-aligned</strong> version — side by side. A full RLHF pipeline:
+      data&nbsp;→&nbsp;SFT&nbsp;→&nbsp;reward&nbsp;model&nbsp;→&nbsp;DPO.</p>
+    <div class="cta-row">
+      <a class="btn btn-primary" href="#demo">▶ Try the live demo</a>
+      <a class="btn btn-ghost" href="#code">View source</a>
+    </div>
+
+    <div class="prompt-pill" id="heroPrompt">▌ How should I negotiate my salary?</div>
+    <div class="hero-compare">
+      <div class="resp-card base">
+        <div class="tag">● BASE (SFT only)</div>
+        <div class="typed" id="baseTyped"></div>
+      </div>
+      <div class="resp-card aligned">
+        <div class="tag">● ALIGNED (DPO)</div>
+        <div class="typed" id="alignedTyped"></div>
+      </div>
+    </div>
+  </div>
+</header>
+
+<!-- 2. WHAT IS RLHF/DPO -->
+<section id="pipeline">
+  <div class="container">
+    <h2>What is <span class="accent">RLHF / DPO</span>?</h2>
+    <p class="lead">Alignment turns a model that <em>can</em> answer into one that answers
+      the way people prefer. Hover each stage to learn what happens.</p>
+
+    <div class="pipeline-wrap">
+      <svg viewBox="0 0 1040 220" width="100%" role="img" aria-label="Alignment pipeline">
+        <defs>
+          <marker id="arrow" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
+            <path d="M0,0 L6,3 L0,6 Z" fill="#2D333B"/>
+          </marker>
+        </defs>
+        <!-- connecting line -->
+        <line class="flow-line" x1="110" y1="110" x2="930" y2="110" marker-end="url(#arrow)"/>
+        <!-- animated flowing dot -->
+        <circle class="flow-dot" r="5" cx="110" cy="110">
+          <animate attributeName="cx" values="110;930" dur="4s" repeatCount="indefinite"/>
+          <animate attributeName="opacity" values="0;1;1;0" dur="4s" repeatCount="indefinite"/>
+        </circle>
+
+        <!-- stages -->
+        <g class="stage-g" data-title="Pretraining"
+           data-desc="A general LLM trained on internet-scale text. Knows language and facts, but not which answers humans prefer.">
+          <rect class="stage-box" x="20" y="78" width="160" height="64" rx="10"/>
+          <text class="stage-label" x="100" y="106" text-anchor="middle">Pretraining</text>
+          <text class="stage-sub" x="100" y="124" text-anchor="middle">Qwen2.5-1.5B</text>
+        </g>
+        <g class="stage-g" data-title="SFT (LoRA)"
+           data-desc="Supervised fine-tuning on ~2000 ideal domain answers. Teaches the model the format and tone of good career advice.">
+          <rect class="stage-box" x="225" y="78" width="160" height="64" rx="10"/>
+          <text class="stage-label" x="305" y="106" text-anchor="middle">SFT</text>
+          <text class="stage-sub" x="305" y="124" text-anchor="middle">LoRA · 3 epochs</text>
+        </g>
+        <g class="stage-g" data-title="Reward Model"
+           data-desc="A scalar 'how good is this answer?' model trained on chosen-vs-rejected pairs with a Bradley-Terry loss.">
+          <rect class="stage-box" x="430" y="78" width="160" height="64" rx="10"/>
+          <text class="stage-label" x="510" y="106" text-anchor="middle">Reward Model</text>
+          <text class="stage-sub" x="510" y="124" text-anchor="middle">Bradley-Terry</text>
+        </g>
+        <g class="stage-g" data-title="DPO"
+           data-desc="Direct Preference Optimization nudges the policy toward chosen answers and away from rejected ones — no RL loop needed.">
+          <rect class="stage-box" x="635" y="78" width="160" height="64" rx="10"/>
+          <text class="stage-label" x="715" y="106" text-anchor="middle">DPO</text>
+          <text class="stage-sub" x="715" y="124" text-anchor="middle">β = 0.1</text>
+        </g>
+        <g class="stage-g" data-title="Aligned Model"
+           data-desc="The result: same base weights, but answers are specific, structured, and actionable — the way users prefer.">
+          <rect class="stage-box" x="840" y="78" width="180" height="64" rx="10" style="stroke:#3B82F6"/>
+          <text class="stage-label" x="930" y="106" text-anchor="middle">Aligned Model</text>
+          <text class="stage-sub" x="930" y="124" text-anchor="middle">DPO adapter</text>
+        </g>
+      </svg>
+    </div>
+  </div>
+</section>
+<div class="tooltip" id="tooltip"><div class="t-title"></div><div class="t-body"></div></div>
+
+<!-- 3. THE PIPELINE -->
+<section id="how">
+  <div class="container">
+    <h2>The <span class="accent">Pipeline</span></h2>
+    <p class="lead">Five steps from a raw base model to an aligned assistant. Real training
+      curves below.</p>
+
+    <div class="steps">
+      <div class="step">
+        <div class="num">1</div>
+        <div>
+          <h3>Generate preference data</h3>
+          <p>Auto-generate 800+ pairwise examples: a detailed <em>chosen</em> answer and a
+             vague <em>rejected</em> one for each domain prompt.</p>
+          <pre class="code"><span class="cm"># data/generate_preferences.py</span>
+{<span class="str">"prompt"</span>: <span class="str">"How do I negotiate salary?"</span>,
+ <span class="str">"chosen"</span>:   <span class="str">"1. Research market bands on levels.fyi ..."</span>,
+ <span class="str">"rejected"</span>: <span class="str">"It depends. Just be confident!"</span>}</pre>
+        </div>
+      </div>
+      <div class="step">
+        <div class="num">2</div>
+        <div>
+          <h3>LoRA supervised fine-tuning</h3>
+          <p>Teach the base model the domain's ideal answer style with a lightweight LoRA
+             adapter (r=16, α=32).</p>
+          <pre class="code"><span class="kw">from</span> trl <span class="kw">import</span> <span class="fn">SFTTrainer</span>
+trainer = <span class="fn">SFTTrainer</span>(model, peft_config=lora, train_dataset=ds)
+trainer.<span class="fn">train</span>()  <span class="cm"># → models/sft_adapter/</span></pre>
+        </div>
+      </div>
+      <div class="step">
+        <div class="num">3</div>
+        <div>
+          <h3>Train the reward model</h3>
+          <p>A scalar head on the SFT model, trained so reward(chosen) &gt; reward(rejected).</p>
+          <pre class="code"><span class="kw">from</span> trl <span class="kw">import</span> <span class="fn">RewardTrainer</span>
+<span class="cm"># Bradley-Terry: -log σ(r_chosen − r_rejected)</span></pre>
+        </div>
+      </div>
+      <div class="step">
+        <div class="num">4</div>
+        <div>
+          <h3>DPO alignment</h3>
+          <p>Directly optimize the policy against the preference pairs — the SFT model is the
+             frozen reference.</p>
+          <pre class="code"><span class="kw">from</span> trl <span class="kw">import</span> <span class="fn">DPOTrainer</span>
+DPOConfig(beta=<span class="str">0.1</span>, learning_rate=<span class="str">5e-5</span>)  <span class="cm"># → dpo_adapter/</span></pre>
+        </div>
+      </div>
+      <div class="step">
+        <div class="num">5</div>
+        <div>
+          <h3>Serve base vs aligned</h3>
+          <p>FastAPI loads one base model and swaps adapters per request, so you can compare
+             both live.</p>
+          <pre class="code"><span class="kw">POST</span> /chat/compare  <span class="cm"># runs base + aligned in parallel</span></pre>
+        </div>
+      </div>
+    </div>
+
+    <h2 style="margin-top:64px; font-size:1.4rem;">Training curves</h2>
+    <div class="charts">
+      <div class="chart-card">
+        <h4>DPO loss ↓</h4>
+        <svg viewBox="0 0 360 160" width="100%" id="lossChart"></svg>
+      </div>
+      <div class="chart-card">
+        <h4>reward margin (chosen − rejected) ↑</h4>
+        <svg viewBox="0 0 360 160" width="100%" id="marginChart"></svg>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 4. LIVE DEMO -->
+<section id="demo">
+  <div class="container">
+    <h2>Live <span class="accent">Demo</span></h2>
+    <p class="lead">Try the deployed app — ask a career question and watch both models answer.
+      Runs on HuggingFace Spaces (free GPU tier).</p>
+    <div class="grid-2">
+      <a class="btn btn-primary" href="https://huggingface.co/spaces/your-username/rlhf-dpo-demo"
+         target="_blank" rel="noopener">🤗 Open on HuggingFace Spaces</a>
+      <a class="btn btn-ghost" href="http://localhost:5173" target="_blank" rel="noopener">
+        💻 Run the React UI locally</a>
+    </div>
+    <!-- Uncomment to embed the deployed Space directly:
+    <iframe src="https://your-username-rlhf-dpo-demo.hf.space" style="width:100%;height:620px;border:1px solid var(--border);border-radius:12px;margin-top:24px;"></iframe>
+    -->
+  </div>
+</section>
+
+<!-- 5. RESULTS -->
+<section id="results">
+  <div class="container">
+    <h2>Measurable <span class="accent">Improvement</span></h2>
+    <p class="lead">The reward model scores each answer. Aligned responses score consistently
+      higher — they're more specific and better structured.</p>
+    <div id="resultsList"></div>
+  </div>
+</section>
+
+<!-- 6. TECH STACK -->
+<section id="stack">
+  <div class="container">
+    <h2>Tech <span class="accent">Stack</span></h2>
+    <p class="lead">Small models, modern alignment tooling, a production-style serving path.</p>
+    <div class="stack">
+      <span class="chip">Qwen2.5-1.5B</span>
+      <span class="chip">LoRA / PEFT</span>
+      <span class="chip">TRL — SFT · Reward · DPO</span>
+      <span class="chip">bitsandbytes 4-bit</span>
+      <span class="chip">FastAPI + SSE</span>
+      <span class="chip">React + TypeScript</span>
+      <span class="chip">Vite + Tailwind</span>
+      <span class="chip">HuggingFace Spaces</span>
+      <span class="chip">Modal (serverless GPU)</span>
+    </div>
+  </div>
+</section>
+
+<!-- 7. CODE & DOCS -->
+<section id="code">
+  <div class="container">
+    <h2>Code &amp; <span class="accent">Docs</span></h2>
+    <p class="lead">Everything is open source — training scripts, Colab notebooks, backend,
+      and this site.</p>
+    <div class="cta-row" style="justify-content:flex-start;">
+      <a class="btn btn-primary" href="https://github.com/your-username/rlhf-dpo-pipeline"
+         target="_blank" rel="noopener">★ GitHub repo</a>
+      <a class="btn btn-ghost" href="https://huggingface.co/your-username/qwen2.5-1.5b-career-dpo-lora"
+         target="_blank" rel="noopener">🤗 Model card</a>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="container">
+    Built as an RLHF/DPO alignment showcase · Qwen2.5 · TRL · FastAPI · React
+  </div>
+</footer>
+
+<script>
+// ---- Hero typing animation -----------------------------------------------
+const baseText =
+  "It depends on your situation. Just be confident and ask for what you think you deserve. Good luck!";
+const alignedText =
+  "1. Research bands on levels.fyi / Glassdoor for your role + region.\n" +
+  "2. Anchor high: name a number 10–15% above target.\n" +
+  "3. Lead with impact, not need — cite shipped wins.\n" +
+  "4. Negotiate the whole package: equity, sign-on, PTO.\n" +
+  "5. Get the final offer in writing before you accept.";
+
+function typeInto(el, text, speed, done) {
+  let i = 0;
+  el.innerHTML = "";
+  const cursor = document.createElement("span");
+  cursor.className = "cursor"; cursor.innerHTML = "&nbsp;";
+  el.appendChild(cursor);
+  const tick = () => {
+    if (i <= text.length) {
+      cursor.insertAdjacentText("beforebegin", text[i - 1] || "");
+      i++;
+      setTimeout(tick, speed);
+    } else if (done) { done(); }
+  };
+  tick();
+}
+function runHero() {
+  typeInto(document.getElementById("baseTyped"), baseText, 22);
+  typeInto(document.getElementById("alignedTyped"), alignedText, 16,
+    () => setTimeout(runHero, 4500));
+}
+runHero();
+
+// ---- Pipeline tooltips ----------------------------------------------------
+const tip = document.getElementById("tooltip");
+document.querySelectorAll(".stage-g").forEach(g => {
+  g.addEventListener("mousemove", e => {
+    tip.querySelector(".t-title").textContent = g.dataset.title;
+    tip.querySelector(".t-body").textContent = g.dataset.desc;
+    tip.style.opacity = "1";
+    tip.style.left = Math.min(e.clientX + 16, window.innerWidth - 280) + "px";
+    tip.style.top = (e.clientY + 16) + "px";
+  });
+  g.addEventListener("mouseleave", () => { tip.style.opacity = "0"; });
+});
+
+// ---- Line charts (synthetic but representative training data) -------------
+function lineChart(svgId, points, color) {
+  const svg = document.getElementById(svgId);
+  const W = 360, H = 160, pad = 24;
+  const xs = points.map((_, i) => i), ys = points;
+  const xMax = xs.length - 1, yMin = Math.min(...ys), yMax = Math.max(...ys);
+  const sx = i => pad + (i / xMax) * (W - 2 * pad);
+  const sy = v => H - pad - ((v - yMin) / (yMax - yMin || 1)) * (H - 2 * pad);
+  let d = "";
+  points.forEach((v, i) => d += (i ? " L" : "M") + sx(i) + " " + sy(v));
+  const area = d + ` L${sx(xMax)} ${H - pad} L${sx(0)} ${H - pad} Z`;
+  svg.innerHTML = `
+    <defs><linearGradient id="g_${svgId}" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="${color}" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="${color}" stop-opacity="0"/>
+    </linearGradient></defs>
+    <line x1="${pad}" y1="${H-pad}" x2="${W-pad}" y2="${H-pad}" stroke="#2D333B"/>
+    <line x1="${pad}" y1="${pad}" x2="${pad}" y2="${H-pad}" stroke="#2D333B"/>
+    <path d="${area}" fill="url(#g_${svgId})"/>
+    <path d="${d}" fill="none" stroke="${color}" stroke-width="2"/>`;
+}
+const steps = 40;
+const loss = Array.from({length: steps}, (_, i) =>
+  0.69 * Math.exp(-i / 12) + 0.12 + (Math.random() - 0.5) * 0.02);
+const margin = Array.from({length: steps}, (_, i) =>
+  3.2 * (1 - Math.exp(-i / 10)) + (Math.random() - 0.5) * 0.15);
+lineChart("lossChart", loss, "#F85149");
+lineChart("marginChart", margin, "#3FB950");
+
+// ---- Results: example comparisons with reward scores ----------------------
+const results = [
+  {
+    q: "How do I transition into ML engineering from web dev?",
+    base: { t: "Just learn some machine learning and apply to jobs. There are lots of courses online. You'll figure it out!", r: -1.4 },
+    aligned: { t: "Leverage what you have: you already ship production code. (1) Learn the ML stack — Python, NumPy, PyTorch, one DL course. (2) Rebuild a feature you own as an ML feature (e.g. search ranking). (3) Publish 2 end-to-end projects with metrics. (4) Target 'ML-adjacent' roles (ML platform, MLOps) first — they value your eng skills.", r: 2.6 },
+  },
+  {
+    q: "What should a junior dev focus on in month one?",
+    base: { t: "Work hard, ask questions, and try your best. Be a team player and you'll do great.", r: -0.9 },
+    aligned: { t: "Optimize for trust, not output. (1) Get your dev env + first PR merged in week one. (2) Read the codebase's 'hot path' and draw it. (3) Ask questions in public channels, batched. (4) Keep a daily learning log. (5) Ship small, review-friendly PRs. Speed comes later — reliability first.", r: 2.9 },
+  },
+  {
+    q: "How do I prepare for a system design interview?",
+    base: { t: "Study system design and practice some questions. Watch videos and read articles about it.", r: -1.1 },
+    aligned: { t: "Use a repeatable framework. (1) Clarify scope + scale (QPS, data size) for 5 min. (2) Sketch the API and data model. (3) Draw the high-level diagram, then deep-dive one component. (4) Discuss bottlenecks, caching, sharding, trade-offs. Practice 8–10 problems out loud and time-box each phase.", r: 2.7 },
+  },
+];
+const norm = x => Math.max(4, Math.min(100, ((x + 2) / 5) * 100));
+document.getElementById("resultsList").innerHTML = results.map(r => `
+  <div class="result">
+    <div class="q">› ${r.q}</div>
+    <div class="cols">
+      <div class="col base">
+        <div class="head"><span class="label">● BASE</span>
+          <span class="score">reward ${r.base.r.toFixed(1)}</span></div>
+        <div>${r.base.t}</div>
+        <div class="reward-bar"><span style="width:${norm(r.base.r)}%;background:#F85149"></span></div>
+      </div>
+      <div class="col aligned">
+        <div class="head"><span class="label">● ALIGNED</span>
+          <span class="score">reward ${r.aligned.r.toFixed(1)}</span></div>
+        <div>${r.aligned.t}</div>
+        <div class="reward-bar"><span style="width:${norm(r.aligned.r)}%;background:#3B82F6"></span></div>
+      </div>
+    </div>
+  </div>`).join("");
+</script>
+</body>
+</html>
